@@ -29,6 +29,7 @@ documents:
     - .md        # READMEs, ADRs, design docs
     - .txt       # Plain text notes
     - .pdf       # Technical papers, specs
+    - .epub      # Technical books (fork: in-process parser)
     - .docx      # Word documents
     - .py        # Python source code
     - .c         # C source code

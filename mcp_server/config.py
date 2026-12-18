@@ -22,6 +22,7 @@ _SUPPORTED_SUFFIXES = frozenset(
         ".md",
         ".txt",
         ".pdf",
+        ".epub",
         ".py",
         ".c",
         ".h",

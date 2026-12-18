@@ -248,6 +248,7 @@ class DocumentParser:
             ".md": self._parse_markdown,
             ".txt": self._parse_text,
             ".pdf": self._parse_pdf,
+            ".epub": self._parse_epub,
             ".py": self._parse_code,
             ".c": self._parse_code,
             ".h": self._parse_code,
@@ -344,8 +345,8 @@ class DocumentParser:
             keywords=keywords,
         )
 
-        # Chunk the content (markdown-aware for .md files)
-        if key == ".md":
+        # Chunk the content (markdown-aware for .md/.epub files)
+        if key in (".md", ".epub"):
             doc.chunks = self._chunk_markdown(content, metadata)
         else:
             doc.chunks = self._chunk_text(content, metadata)
@@ -604,6 +605,114 @@ class DocumentParser:
             return cached, metadata
 
         return "\n\n".join(text_parts), metadata
+
+    def _parse_epub(self, filepath: Path) -> tuple[str, Dict]:
+        """Parse an EPUB in-process: ZIP of XHTML, chapters in spine order.
+
+        Fork addition (upstream has no EPUB support). Produces markdown-style
+        text so the chunker keeps heading structure. Packaging XML goes through
+        stdlib ElementTree (namespace-safe); chapter XHTML through
+        beautifulsoup4, an existing dependency (add_from_url). No new deps.
+        """
+        import urllib.parse
+        import xml.etree.ElementTree as ET
+        import zipfile
+        from posixpath import normpath
+
+        from bs4 import BeautifulSoup
+
+        def _local(tag: str) -> str:
+            return tag.rsplit("}", 1)[-1]
+
+        metadata = {
+            "type": "epub",
+            "title": filepath.stem,
+            "file_size": filepath.stat().st_size,
+            "modified": datetime.fromtimestamp(filepath.stat().st_mtime).isoformat(),
+        }
+
+        with zipfile.ZipFile(filepath) as archive:
+            names = archive.namelist()
+            # OPF: container.xml points at it; the OPF lists metadata and the spine.
+            opf_name = None
+            if "META-INF/container.xml" in names:
+                for el in ET.fromstring(archive.read("META-INF/container.xml")).iter():
+                    if _local(el.tag) == "rootfile" and el.get("full-path"):
+                        opf_name = el.get("full-path")
+                        break
+            order: List[str] = []
+            if opf_name and opf_name in names:
+                opf_root = ET.fromstring(archive.read(opf_name))
+                opf_dir = str(Path(opf_name).parent)
+                for el in opf_root.iter():
+                    tag = _local(el.tag)
+                    if tag == "title" and "title_from_opf" not in metadata and el.text and el.text.strip():
+                        metadata["title"] = el.text.strip()
+                        metadata["title_from_opf"] = True
+                    elif tag == "creator" and "author" not in metadata and el.text and el.text.strip():
+                        metadata["author"] = el.text.strip()
+                metadata.pop("title_from_opf", None)
+                manifest = {
+                    el.get("id"): el.get("href")
+                    for el in opf_root.iter()
+                    if _local(el.tag) == "item" and el.get("id") and el.get("href")
+                }
+                for el in opf_root.iter():
+                    if _local(el.tag) != "itemref":
+                        continue
+                    href = manifest.get(el.get("idref", ""))
+                    if not href:
+                        continue
+                    # Zip entries are posix paths; ../ inside href stays within the book.
+                    joined = urllib.parse.unquote(href) if opf_dir in ("", ".") else f"{opf_dir}/{href}"
+                    resolved = normpath(joined)
+                    if resolved in names:
+                        order.append(resolved)
+            if not order:
+                order = sorted(
+                    n for n in names if n.lower().endswith((".xhtml", ".html", ".htm")) and "META-INF" not in n
+                )
+
+            parts: List[str] = []
+            for name in order:
+                soup = BeautifulSoup(archive.read(name), "html.parser")
+                body = soup.body or soup
+                chapter = self._epub_chapter_to_markdown(body)
+                if chapter.strip():
+                    parts.append(chapter)
+                    metadata.setdefault("chapters", 0)
+                    metadata["chapters"] += 1
+
+        return "\n\n".join(parts), metadata
+
+    @staticmethod
+    def _epub_chapter_to_markdown(body) -> str:
+        """Flatten one XHTML chapter body to markdown-style text."""
+        lines: List[str] = []
+        for el in body.descendants:
+            name = getattr(el, "name", None)
+            if name is None:
+                continue
+            if name in ("script", "style"):
+                continue
+            if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+                text = el.get_text(" ", strip=True)
+                if text:
+                    lines.append(f"{'#' * int(name[1])} {text}")
+            elif name in ("p", "li", "blockquote"):
+                text = el.get_text(" ", strip=True)
+                if text:
+                    prefix = "- " if name == "li" else ""
+                    lines.append(prefix + text)
+        # Deduplicate: nested <p> inside <li> would repeat text; keep order, drop exact repeats.
+        seen = set()
+        out = []
+        for line in lines:
+            if line in seen:
+                continue
+            seen.add(line)
+            out.append(line)
+        return "\n\n".join(out)
 
     def _parse_text(self, filepath: Path) -> tuple[str, Dict]:
         """Parse plain text file"""

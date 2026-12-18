@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **Added:**
 
+- EPUB support (fork): `.epub` is indexed in-process (ZIP/XHTML, chapters in spine order, OPF metadata), registered in `supported_formats` and all config presets. No conversion step, no files written next to the source.
 - API embeddings and reranker (fork): any OpenAI-compatible `/embeddings` endpoint replaces the local FastEmbed model when `KNOWLEDGE_RAG_EMBEDDING_BASE_URL` is set (`KNOWLEDGE_RAG_EMBEDDING_API_KEY` / `_MODEL` / `_DIMENSIONS` alongside); an optional `/rerank` endpoint replaces the local cross-encoder, with RRF order kept on rerank failure. Changing the embedding signature (provider/model/dims) triggers a rebuild so same-dimension model swaps never mix incompatible vectors.
 - Deployment env overrides (fork): `KNOWLEDGE_RAG_BEARER_TOKEN` overrides the YAML bearer token, `KNOWLEDGE_RAG_DOCUMENTS_DIR` the documents directory, and `server.allowed_hosts` restricts reverse-proxy Host headers.
 - OCR text cache for scanned PDFs (fork): `_parse_pdf` now serves a text-less PDF from a sha256-keyed SQLite cache at `<data_dir>/ocr_cache.db`, and raises on a cache miss so the file shows up in `get_reindex_status` `failed_files` instead of being indexed empty. Seed the cache with `scripts/seed_ocr_cache.py` (accepts PDF/text pairs, or `--from-legacy-md` to import the sibling `.md` byproducts of the retired conversion pipeline). The documents directory is never written to.

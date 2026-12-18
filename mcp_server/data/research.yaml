@@ -29,6 +29,7 @@ documents:
     - .md        # Notes, summaries
     - .txt       # Plain text
     - .pdf       # Papers, textbooks (primary format for academia)
+    - .epub      # Books (fork: in-process parser)
     - .docx      # Reports, thesis drafts
     - .xlsx      # Data tables, survey results
     - .pptx      # Presentations, lecture slides

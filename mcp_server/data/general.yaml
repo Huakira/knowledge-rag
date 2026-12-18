@@ -38,6 +38,7 @@ documents:
     - .md
     - .txt
     - .pdf
+    - .epub
     - .docx
 
   exclude_patterns: []

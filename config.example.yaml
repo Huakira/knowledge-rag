@@ -69,6 +69,7 @@ documents:
     - .md        # Markdown
     - .txt       # Plain text
     - .pdf       # PDF documents
+    - .epub      # EPUB books (fork: in-process parser, no conversion byproducts)
     - .docx      # Word documents
     - .py        # Python source code
     - .c         # C source code

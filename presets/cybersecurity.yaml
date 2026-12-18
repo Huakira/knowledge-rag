@@ -34,6 +34,7 @@ documents:
     - .md
     - .txt
     - .pdf
+    - .epub
     - .py       # Exploit scripts, PoCs, tooling
     - .c        # Exploit PoCs, kernel modules
     - .h        # Header files
