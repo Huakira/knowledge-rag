@@ -1007,13 +1007,16 @@ class ApiEmbeddings:
         if not key:
             raise EmbeddingModelLoadError("API embeddings need KNOWLEDGE_RAG_EMBEDDING_API_KEY to be set")
         if not config.embedding_model_explicit:
-            raise EmbeddingModelLoadError("API embeddings need KNOWLEDGE_RAG_EMBEDDING_MODEL (and _DIMENSIONS) to be set")
+            raise EmbeddingModelLoadError(
+                "API embeddings need KNOWLEDGE_RAG_EMBEDDING_MODEL (and _DIMENSIONS) to be set"
+            )
         self._session = requests.Session()
         self._session.headers.update({"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         self._lock = threading.Lock()
 
     def _post(self, batch: List[str]) -> List[List[float]]:
         import random
+
         import requests
 
         payload: Dict[str, Any] = {"model": self.model_name, "input": batch, "encoding_format": "float"}
@@ -1045,7 +1048,7 @@ class ApiEmbeddings:
             except (requests.RequestException, ValueError) as exc:
                 last = f"{type(exc).__name__}: {exc}"
             if attempt < config.embedding_max_retries:
-                time.sleep(min(30.0, 1.5 * (2 ** attempt)) * (0.5 + random.random() / 2))
+                time.sleep(min(30.0, 1.5 * (2**attempt)) * (0.5 + random.random() / 2))
         raise EmbeddingError(f"Embedding API failed after retries: {last}")
 
     def _embed(self, texts: List[str]) -> List[List[float]]:
@@ -1198,7 +1201,10 @@ class ApiReranker:
         if key:
             self._session.headers.update({"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         else:
-            print("[WARN] Reranker API key (KNOWLEDGE_RAG_RERANKER_API_KEY / _EMBEDDING_API_KEY) is not set; rerank disabled", file=sys.stderr)
+            print(
+                "[WARN] Reranker API key (KNOWLEDGE_RAG_RERANKER_API_KEY / _EMBEDDING_API_KEY) is not set; rerank disabled",
+                file=sys.stderr,
+            )
         self._has_key = bool(key) and config.reranker_model_explicit
         if key and not config.reranker_model_explicit:
             print("[WARN] API reranker needs KNOWLEDGE_RAG_RERANKER_MODEL; rerank disabled", file=sys.stderr)
@@ -1219,7 +1225,10 @@ class ApiReranker:
                     documents.sort(key=lambda x: x.get("reranker_score", 0), reverse=True)
                     return documents[:top_k]
                 if resp.status_code not in (429, 500, 502, 503, 504):
-                    print(f"[WARN] Rerank API HTTP {resp.status_code}: {resp.text[:150]}; using RRF order", file=sys.stderr)
+                    print(
+                        f"[WARN] Rerank API HTTP {resp.status_code}: {resp.text[:150]}; using RRF order",
+                        file=sys.stderr,
+                    )
                     break
             except Exception as exc:  # noqa: BLE001
                 print(f"[WARN] Rerank API error: {exc}", file=sys.stderr)
@@ -2151,55 +2160,43 @@ class KnowledgeOrchestrator:
             return None
 
     def _write_embedding_signature(self) -> None:
+        embed_fn = getattr(self, "embed_fn", None)
+        if embed_fn is None:
+            return
         try:
-            self._embedding_signature_path().write_text(self.embed_fn.name() + "\n", encoding="utf-8")
+            self._embedding_signature_path().write_text(embed_fn.name() + "\n", encoding="utf-8")
         except OSError as exc:
             print(f"[WARN] Could not write embedding signature: {exc}", file=sys.stderr)
 
     def _check_dimension_mismatch(self) -> bool:
         """True when stored vectors no longer match the current embedding config.
 
-        The fork replaces the upstream one-vector dimension read with the
-        embedding signature (provider/model/dims): a same-dimension model
-        swap is otherwise invisible and silently mixes incompatible vectors.
+        The fork adds the embedding signature (provider/model/dims) in front of
+        the upstream one-vector dimension read: a same-dimension model swap is
+        otherwise invisible and silently mixes incompatible vectors.
         """
         if self.collection.count() == 0:
             return False
-        # Fork: embedding signature (provider/model/dims). Same-dimension model
-        # swaps are otherwise invisible and silently mix incompatible vectors.
-        stored_sig = self._read_embedding_signature()
-        current_sig = self.embed_fn.name()
-        if stored_sig != current_sig:
-            print(
-                f"[MIGRATION] Embedding signature changed: stored={stored_sig!r} current={current_sig!r}",
-                file=sys.stderr,
-            )
-            print("[MIGRATION] Nuclear rebuild required.", file=sys.stderr)
-            return True
-        # Fast path: check cached metadata (no embed, no model load)
-        for entry in self._indexed_docs.values():
-            cached_dim = entry.get("embedding_dim")
-            if cached_dim is not None:
-                if cached_dim != config.embedding_dim:
-                    print(
-                        f"[MIGRATION] Embedding dim mismatch (cached): "
-                        f"stored={cached_dim} config={config.embedding_dim}",
-                        file=sys.stderr,
-                    )
-                    print("[MIGRATION] Nuclear rebuild required.", file=sys.stderr)
-                    return True
-                return False  # first cached hit is authoritative
-        # Legacy fallback: no cached dim → query the collection (embeds once)
-        try:
-            self.collection.query(query_texts=["dimension check"], n_results=1, include=["documents"])
-            return False
-        except Exception as e:
-            if "dimension" in str(e).lower():
-                print(f"[MIGRATION] Embedding dimension mismatch detected: {e}", file=sys.stderr)
+        embed_fn = getattr(self, "embed_fn", None)
+        if embed_fn is not None:
+            # Fork: embedding signature (provider/model/dims). Same-dimension model
+            # swaps are otherwise invisible and silently mix incompatible vectors.
+            stored_sig = self._read_embedding_signature()
+            current_sig = embed_fn.name()
+            if stored_sig != current_sig:
+                print(
+                    f"[MIGRATION] Embedding signature changed: stored={stored_sig!r} current={current_sig!r}",
+                    file=sys.stderr,
+                )
                 print("[MIGRATION] Nuclear rebuild required.", file=sys.stderr)
                 return True
-            print(f"[WARN] Dimension check query failed (non-dimension error): {e}", file=sys.stderr)
-            return False
+        embeddings = self.collection.get(limit=1, include=["embeddings"])["embeddings"]
+        if embeddings is None or len(embeddings) != 1 or len(embeddings[0]) == 0:
+            raise RuntimeError("Could not read the stored embedding dimension from a populated collection.")
+        if len(embeddings[0]) != config.embedding_dim:
+            print("[MIGRATION] Nuclear rebuild required.", file=sys.stderr)
+            return True
+        return False
 
     _bm25_build_lock = threading.Lock()
 
@@ -6883,7 +6880,8 @@ def _writer_startup(run_preflight: Callable[[], bool]) -> None:
         if orchestrator is None:
             return
         _prepare_index(orchestrator)
-        orchestrator._write_embedding_signature()
+        if hasattr(orchestrator, "_write_embedding_signature"):
+            orchestrator._write_embedding_signature()
         _writer_role.STATE.ready.set()
         _start_watcher()
     except BaseException as exc:  # a SystemExit or native PanicException ends only this thread
@@ -6944,6 +6942,11 @@ def _rebuild_for_new_embedding(orchestrator: KnowledgeOrchestrator) -> None:
         raise RuntimeError(
             f"Embedding migration incomplete: errors={stats.get('errors')}, skipped={stats.get('skipped_reason')}"
         )
+    # The rebuild stored vectors from the current config; record its signature
+    # before the verification below re-reads it (fork). Test doubles may not
+    # carry the fork's signature bookkeeping.
+    if hasattr(orchestrator, "_write_embedding_signature"):
+        orchestrator._write_embedding_signature()
     if orchestrator.collection.count() == 0 or orchestrator._check_dimension_mismatch():
         raise RuntimeError(f"Embedding migration did not produce stored vectors of dimension {config.embedding_dim}.")
     print(f"[MIGRATION] Rebuild complete: {stats['indexed']} docs, {stats['chunks_added']} chunks", file=sys.stderr)

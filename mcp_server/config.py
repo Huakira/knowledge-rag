@@ -654,8 +654,9 @@ class Config:
 
     # Embeddings
     embedding_model: str = field(
-        default_factory=lambda: _env("KNOWLEDGE_RAG_EMBEDDING_MODEL")
-        or str(_embedding_yaml("model", "BAAI/bge-small-en-v1.5"))
+        default_factory=lambda: (
+            _env("KNOWLEDGE_RAG_EMBEDDING_MODEL") or str(_embedding_yaml("model", "BAAI/bge-small-en-v1.5"))
+        )
     )
     embedding_model_explicit: bool = field(
         default_factory=lambda: bool(_env("KNOWLEDGE_RAG_EMBEDDING_MODEL") or _embedding_yaml("model", None))
@@ -666,13 +667,15 @@ class Config:
     # API reranker (fork): endpoint is POST {base_url}/rerank. Own settings fall back to the embedding ones.
     reranker_base_url: str = field(
         default_factory=lambda: (
-            _env("KNOWLEDGE_RAG_RERANKER_BASE_URL")
-            or str(_reranker_yaml("base_url", ""))
-            or _env("KNOWLEDGE_RAG_EMBEDDING_BASE_URL")
-            or str(_embedding_yaml("base_url", ""))
+            (
+                _env("KNOWLEDGE_RAG_RERANKER_BASE_URL")
+                or str(_reranker_yaml("base_url", ""))
+                or _env("KNOWLEDGE_RAG_EMBEDDING_BASE_URL")
+                or str(_embedding_yaml("base_url", ""))
+            )
+            .strip()
+            .rstrip("/")
         )
-        .strip()
-        .rstrip("/")
     )
     reranker_api_key: str = field(
         default_factory=lambda: _env("KNOWLEDGE_RAG_RERANKER_API_KEY") or _env("KNOWLEDGE_RAG_EMBEDDING_API_KEY")
@@ -685,21 +688,13 @@ class Config:
     # embeddings from the local FastEmbed model to the API. Nothing provider-specific is hardcoded.
     embedding_base_url: str = field(
         default_factory=lambda: (
-            _env("KNOWLEDGE_RAG_EMBEDDING_BASE_URL") or str(_embedding_yaml("base_url", ""))
+            (_env("KNOWLEDGE_RAG_EMBEDDING_BASE_URL") or str(_embedding_yaml("base_url", ""))).strip().rstrip("/")
         )
-        .strip()
-        .rstrip("/")
     )
     embedding_api_key: str = field(default_factory=lambda: _env("KNOWLEDGE_RAG_EMBEDDING_API_KEY"))
-    embedding_api_batch_size: int = field(
-        default_factory=lambda: int(_embedding_yaml("api_batch_size", 32))
-    )
-    embedding_timeout: float = field(
-        default_factory=lambda: float(_embedding_yaml("timeout", 60))
-    )
-    embedding_max_retries: int = field(
-        default_factory=lambda: int(_embedding_yaml("max_retries", 5))
-    )
+    embedding_api_batch_size: int = field(default_factory=lambda: int(_embedding_yaml("api_batch_size", 32)))
+    embedding_timeout: float = field(default_factory=lambda: float(_embedding_yaml("timeout", 60)))
+    embedding_max_retries: int = field(default_factory=lambda: int(_embedding_yaml("max_retries", 5)))
     # Send the "dimensions" parameter (Matryoshka truncation); models without it (e.g. bge-m3) need false.
     embedding_send_dimensions: bool = field(
         default_factory=lambda: (
@@ -771,8 +766,9 @@ class Config:
 
     # Reranker
     reranker_model: str = field(
-        default_factory=lambda: _env("KNOWLEDGE_RAG_RERANKER_MODEL")
-        or str(_reranker_yaml("model", "Xenova/ms-marco-MiniLM-L-6-v2"))
+        default_factory=lambda: (
+            _env("KNOWLEDGE_RAG_RERANKER_MODEL") or str(_reranker_yaml("model", "Xenova/ms-marco-MiniLM-L-6-v2"))
+        )
     )
     reranker_enabled: bool = field(
         default_factory=lambda: (
@@ -879,9 +875,13 @@ class Config:
     server_port: int = field(default_factory=lambda: _get("server", "port", 8179))
     # Fork: env var KNOWLEDGE_RAG_BEARER_TOKEN wins over YAML so the secret stays out of config files.
     auth_bearer_token: str = field(
-        default_factory=lambda: os.environ.get("KNOWLEDGE_RAG_BEARER_TOKEN", "").strip()
-        or (
-            _get("server", "auth", {}).get("bearer_token", "") if isinstance(_get("server", "auth", {}), dict) else ""
+        default_factory=lambda: (
+            os.environ.get("KNOWLEDGE_RAG_BEARER_TOKEN", "").strip()
+            or (
+                _get("server", "auth", {}).get("bearer_token", "")
+                if isinstance(_get("server", "auth", {}), dict)
+                else ""
+            )
         )
     )
     # Fork: extra Host names accepted behind a reverse proxy (DNS-rebinding allowlist), e.g. ["rag.example.com"].

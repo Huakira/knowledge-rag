@@ -11,9 +11,9 @@ import pytest
 
 pymupdf = pytest.importorskip("pymupdf")
 
-from mcp_server import ocr_cache
-from mcp_server.config import config
-from mcp_server.ingestion import DocumentParser
+from mcp_server import ocr_cache  # noqa: E402  — imported after the importorskip guard
+from mcp_server.config import config  # noqa: E402
+from mcp_server.ingestion import DocumentParser  # noqa: E402
 
 
 @pytest.fixture
