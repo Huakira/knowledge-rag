@@ -588,6 +588,21 @@ class DocumentParser:
                 if text.strip():
                     text_parts.append(f"[Page {page_num + 1}]\n{text}")
 
+        if not text_parts:
+            # Fork: scanned PDF with no text layer. Serve OCR text from the
+            # sha256-keyed cache (see ocr_cache.py); a miss raises so the file
+            # lands in failed_files instead of being indexed empty.
+            from .ocr_cache import lookup, sha256_file
+
+            cached = lookup(sha256_file(filepath))
+            if cached is None:
+                raise ValueError(
+                    f"Scanned PDF has no text layer and no OCR cache entry: {filepath} "
+                    f"(seed the cache with scripts/seed_ocr_cache.py)"
+                )
+            metadata["ocr_cached"] = True
+            return cached, metadata
+
         return "\n\n".join(text_parts), metadata
 
     def _parse_text(self, filepath: Path) -> tuple[str, Dict]:
