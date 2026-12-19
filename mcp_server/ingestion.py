@@ -664,7 +664,8 @@ class DocumentParser:
                     if not href:
                         continue
                     # Zip entries are posix paths; ../ inside href stays within the book.
-                    joined = urllib.parse.unquote(href) if opf_dir in ("", ".") else f"{opf_dir}/{href}"
+                    unquoted = urllib.parse.unquote(href)
+                    joined = unquoted if opf_dir in ("", ".") else f"{opf_dir}/{unquoted}"
                     resolved = normpath(joined)
                     if resolved in names:
                         order.append(resolved)
@@ -687,24 +688,81 @@ class DocumentParser:
 
     @staticmethod
     def _epub_chapter_to_markdown(body) -> str:
-        """Flatten one XHTML chapter body to markdown-style text."""
+        """Flatten one XHTML chapter body to markdown-style text.
+
+        Block elements emit once: a <li> with only nested blocks (e.g. <li><p>x</p></li>)
+        emits nothing for the item itself and lets the nested <p> emit, so nested
+        block text is never duplicated.
+        """
+        headings = ("h1", "h2", "h3", "h4", "h5", "h6")
+        block_tags = (
+            *headings,
+            "p",
+            "li",
+            "blockquote",
+            "pre",
+            "ul",
+            "ol",
+            "div",
+            "section",
+            "article",
+            "table",
+            "body",
+        )
         lines: List[str] = []
-        for el in body.descendants:
-            name = getattr(el, "name", None)
-            if name is None:
-                continue
-            if name in ("script", "style"):
-                continue
-            if name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+
+        def direct_text(el) -> str:
+            """Text of el itself, excluding nested blocks that emit on their own."""
+            parts: List[str] = []
+            for child in el.children:
+                name = getattr(child, "name", None)
+                if name in block_tags:
+                    continue
+                text = str(child).strip() if name is None else child.get_text(" ", strip=True)
+                if text:
+                    parts.append(text)
+            return " ".join(parts).strip()
+
+        def emit(el) -> None:
+            name = el.name
+            if name in headings:
                 text = el.get_text(" ", strip=True)
                 if text:
                     lines.append(f"{'#' * int(name[1])} {text}")
-            elif name in ("p", "li", "blockquote"):
+            elif name == "li":
+                text = direct_text(el)
+                if text:
+                    lines.append(f"- {text}")
+                # Nested blocks (<p>, <ul>, ...) emit on their own; inline/text already went into the item.
+                for child in el.children:
+                    if getattr(child, "name", None) in block_tags:
+                        emit(child)
+            elif name in ("p", "blockquote", "pre"):
                 text = el.get_text(" ", strip=True)
                 if text:
-                    prefix = "- " if name == "li" else ""
-                    lines.append(prefix + text)
-        # Deduplicate: nested <p> inside <li> would repeat text; keep order, drop exact repeats.
+                    lines.append(text)
+            else:
+                walk(el)
+
+        def walk(node) -> None:
+            for child in getattr(node, "children", ()):
+                name = getattr(child, "name", None)
+                if name in ("script", "style"):
+                    continue
+                if name is None:
+                    # Bare text directly under a container (e.g. <div>text</div>).
+                    text = str(child).strip()
+                    if text:
+                        lines.append(text)
+                elif name in block_tags:
+                    emit(child)
+                else:
+                    # Inline element standing alone under a container: take its text once.
+                    text = child.get_text(" ", strip=True)
+                    if text:
+                        lines.append(text)
+
+        walk(body)
         seen = set()
         out = []
         for line in lines:

@@ -419,15 +419,16 @@ def test_parse_dockerfile(parser, sample_dockerfile):
     assert "FROM python:3.12-slim" in doc.content
 
 
-def test_parse_directory_includes_new_formats(parser, tmp_path):
-    """Directory ingestion picks up infra formats with the default config."""
+def test_parse_directory_skips_code_formats(parser, tmp_path):
+    """Fork: source/config files are outside the default format whitelist."""
     (tmp_path / "main.go").write_text("package main\n\nfunc main() {}\n", encoding="utf-8")
     (tmp_path / "deploy.yaml").write_text("apiVersion: v1\nkind: Service\n", encoding="utf-8")
     (tmp_path / "Dockerfile").write_text("FROM python:3.12-slim\n", encoding="utf-8")
+    (tmp_path / "notes.md").write_text("# Notes\n\nkept\n", encoding="utf-8")
 
     docs = parser.parse_directory(tmp_path)
 
-    assert {d.filename for d in docs} == {"main.go", "deploy.yaml", "Dockerfile"}
+    assert {d.filename for d in docs} == {"notes.md"}
 
 
 def test_parse_typescript(parser, sample_ts):

@@ -85,6 +85,48 @@ def test_epub_without_opf_falls_back_to_html_order(tmp_path):
     assert metadata["chapters"] == 1
 
 
+def test_epub_percent_encoded_href_resolves_in_opf_subdir(tmp_path):
+    """hrefs live inside the OPF directory (OEBPS/); percent-encoding must be decoded there too."""
+    path = tmp_path / "encoded-subdir.epub"
+    container = (
+        '<?xml version="1.0"?>'
+        '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+        '<rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>'
+    )
+    opf = (
+        '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+        '<metadata><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">t</dc:title></metadata>'
+        '<manifest><item id="c0" href="%E7%AC%AC%E4%B8%80%E7%AB%A0.xhtml"/></manifest>'
+        '<spine><itemref idref="c0"/></spine></package>'
+    )
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("META-INF/container.xml", container)
+        z.writestr("OEBPS/content.opf", opf)
+        z.writestr("OEBPS/第一章.xhtml", "<html><body><p>子目录里的编码路径也要能找到。</p></body></html>")
+    content, _ = DocumentParser()._parse_epub(path)
+    assert "子目录里的编码路径也要能找到" in content
+
+
+def test_epub_nested_blocks_not_duplicated_and_div_text_kept(tmp_path):
+    path = tmp_path / "blocks.epub"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(
+            "chapter.xhtml",
+            "<html><body>"
+            "<ul><li><p>嵌套段落</p></li><li>直接文字<ul><li>子项</li></ul></li></ul>"
+            "<div>裸文本段落</div>"
+            "<div><p>普通段落</p><p>普通段落</p></div>"
+            "</body></html>",
+        )
+    content, _ = DocumentParser()._parse_epub(path)
+    assert content.count("嵌套段落") == 1
+    assert content.count("直接文字") == 1
+    assert "- 直接文字" in content
+    assert "- 子项" in content
+    assert content.count("裸文本段落") == 1
+    assert content.count("普通段落") == 1  # identical consecutive lines deduped
+
+
 def test_epub_percent_encoded_href_resolves(tmp_path):
     path = tmp_path / "encoded.epub"
     container = (

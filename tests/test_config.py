@@ -197,51 +197,19 @@ def test_venv_project_dir_uses_unresolved_executable(monkeypatch):
     assert config_module._venv_project_dir() == Path("/opt/knowledge-rag")
 
 
-def test_exclude_patterns_default_empty():
-    """Default exclude_patterns must be an empty list."""
-    assert hasattr(config, "exclude_patterns")
+def test_exclude_patterns_default_hidden():
+    """Fork: hidden files/dirs are excluded by default."""
     assert isinstance(config.exclude_patterns, list)
+    assert ".*" in config.exclude_patterns
 
 
-def test_ipynb_in_supported_suffixes():
-    """.ipynb must be in the internal supported suffixes set."""
-    from mcp_server.config import _SUPPORTED_SUFFIXES
-
-    assert ".ipynb" in _SUPPORTED_SUFFIXES
-
-
-def test_new_code_formats_in_supported_suffixes():
-    """New code formats must be in _SUPPORTED_SUFFIXES for directory detection."""
-    from mcp_server.config import _SUPPORTED_SUFFIXES
-
-    for ext in [".c", ".h", ".cpp", ".js", ".jsx", ".ts", ".tsx", ".xml"]:
-        assert ext in _SUPPORTED_SUFFIXES, f"{ext} missing from _SUPPORTED_SUFFIXES"
-
-
-def test_new_code_formats_default_enabled():
-    """New code formats must be in default supported_formats (not opt-in)."""
-    for ext in [".c", ".h", ".cpp", ".js", ".jsx", ".ts", ".tsx", ".xml"]:
-        assert ext in config.supported_formats, f"{ext} missing from supported_formats defaults"
-
-
-INFRA_SUFFIXES = [".go", ".rs", ".yaml", ".yml", ".hujson", ".cue", ".proto", ".rego", ".kt", ".sql", ".sh", ".jq"]
-INFRA_FILENAMES = ["Dockerfile", "Makefile", "Tiltfile"]
-
-
-def test_infra_formats_in_supported_suffixes():
-    """Infra formats must be in _SUPPORTED_SUFFIXES / _SUPPORTED_FILENAMES for directory detection."""
+def test_fork_supported_formats():
+    """Fork: only document formats are indexed by default (no source code / config files)."""
     from mcp_server.config import _SUPPORTED_FILENAMES, _SUPPORTED_SUFFIXES
 
-    for ext in INFRA_SUFFIXES:
-        assert ext in _SUPPORTED_SUFFIXES, f"{ext} missing from _SUPPORTED_SUFFIXES"
-    for name in INFRA_FILENAMES:
-        assert name in _SUPPORTED_FILENAMES, f"{name} missing from _SUPPORTED_FILENAMES"
-
-
-def test_infra_formats_default_enabled():
-    """Infra formats (including extensionless filenames) must be default-enabled, not opt-in."""
-    for fmt in INFRA_SUFFIXES + INFRA_FILENAMES:
-        assert fmt in config.supported_formats, f"{fmt} missing from supported_formats defaults"
+    assert set(_SUPPORTED_SUFFIXES) == {".md", ".txt", ".csv", ".docx", ".pptx", ".pdf", ".epub"}
+    assert _SUPPORTED_FILENAMES == frozenset()
+    assert set(config.supported_formats) == set(_SUPPORTED_SUFFIXES)
 
 
 def test_query_expansion_groups_are_symmetric():

@@ -17,50 +17,12 @@ import yaml
 _source_dir = Path(__file__).parent.parent
 
 
-_SUPPORTED_SUFFIXES = frozenset(
-    [
-        ".md",
-        ".txt",
-        ".pdf",
-        ".epub",
-        ".py",
-        ".c",
-        ".h",
-        ".cpp",
-        ".js",
-        ".jsx",
-        ".ts",
-        ".tsx",
-        ".json",
-        ".xml",
-        ".docx",
-        ".xlsx",
-        ".pptx",
-        ".csv",
-        ".ipynb",
-        ".go",
-        ".rs",
-        ".yaml",
-        ".yml",
-        ".hujson",
-        ".cue",
-        ".proto",
-        ".rego",
-        ".kt",
-        ".sql",
-        ".sh",
-        ".jq",
-    ]
-)
+# Fork: index plain-text-like and Office documents, plus PDF/EPUB which are
+# parsed directly (PDF text layer / EPUB in-process parser).
+_SUPPORTED_SUFFIXES = frozenset([".md", ".txt", ".csv", ".docx", ".pptx", ".pdf", ".epub"])
 
-# Extensionless files matched by exact filename instead of suffix
-_SUPPORTED_FILENAMES = frozenset(
-    [
-        "Dockerfile",
-        "Makefile",
-        "Tiltfile",
-    ]
-)
+# Extensionless files matched by exact filename (none in this fork)
+_SUPPORTED_FILENAMES = frozenset()
 
 # Canonical default for Config.supported_formats — suffixes plus exact filenames
 _DEFAULT_SUPPORTED_FORMATS = sorted(_SUPPORTED_SUFFIXES) + sorted(_SUPPORTED_FILENAMES)
@@ -818,7 +780,8 @@ class Config:
     )
 
     # Exclude patterns for directory traversal
-    exclude_patterns: List[str] = field(default_factory=lambda: _get("documents", "exclude_patterns", []))
+    # Fork: hidden files/dirs (.verysync, .agents, .git ...) are excluded by default.
+    exclude_patterns: List[str] = field(default_factory=lambda: _get("documents", "exclude_patterns", [".*"]))
 
     # Category mappings
     category_mappings: Dict[str, str] = field(

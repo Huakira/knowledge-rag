@@ -96,7 +96,7 @@ def test_given_file_rewritten_during_parse_when_read_is_empty_then_index_is_kept
 def test_given_empty_file_when_full_rebuild_then_it_is_skipped(isolated_orchestrator):
     orch = isolated_orchestrator
     seed(orch)
-    (server.config.documents_dir / "__init__.py").write_text("", encoding="utf-8")
+    (server.config.documents_dir / "empty.md").write_text("", encoding="utf-8")
     stats = orch.nuclear_rebuild()
     assert stats["skipped"] == 1 and stats["errors"] == 0
     assert orch.collection.count() == 1
